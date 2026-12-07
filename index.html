@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17332e">
+  <title>榫序 · JoineryPlan</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/editor/app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell top">
+      <a class="brand" href="/" aria-label="榫序工作台"><span class="mark" aria-hidden="true">⊣</span> 榫序 <span class="latin">JoineryPlan</span></a>
+      <div class="tools">
+        <label class="sample">工作台
+          <select id="sample"><option value="stand">三层展架</option><option value="mutual">双侧互挡</option><option value="empty">空白</option></select>
+        </label>
+        <button id="load-example" type="button">载入</button>
+        <button id="open" type="button">打开图纸</button>
+        <input id="import" type="file" accept=".json,application/json" hidden>
+        <button id="save" type="button">下载图纸</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell workspace">
+    <div class="heading">
+      <div>
+        <p class="kicker">展架装配工作台</p>
+        <h1 id="title"></h1>
+      </div>
+      <div class="heading-actions">
+        <p id="summary" class="summary"></p>
+        <button id="shop" type="button">工坊备料</button>
+        <button id="download" type="button" class="primary">导出拆装工序</button>
+      </div>
+    </div>
+    <p id="notice" role="status" aria-live="polite"></p>
+    <div class="draft">
+      <section class="card board-card" aria-labelledby="canvas-title">
+        <div class="card-head"><h2 id="canvas-title">接合画布</h2>
+          <div class="tools">
+            <button id="new-part" type="button">添加构件</button>
+            <button id="new-joint" type="button">添加接合</button>
+          </div>
+        </div>
+        <svg id="canvas" viewBox="0 0 760 500" aria-label="展架构件与接合，箭头表示推入方向"></svg>
+        <div class="legend"><span><i class="solid"></i>已接合</span><span><i></i>未接合</span><span>拖动构件可调整草图</span></div>
+      </section>
+      <section class="card inspector" aria-labelledby="inspect-title">
+        <div class="card-head"><h2 id="inspect-title">图纸编辑</h2></div>
+        <div class="inspect-body">
+          <form id="rename" class="tools">
+            <label>图纸名称<input name="name" maxlength="60" required></label>
+            <button type="submit">改名</button>
+          </form>
+          <label class="pick">选择构件或接合<select id="inspect"></select></label>
+          <div id="fields"></div>
+        </div>
+      </section>
+    </div>
+    <div class="review">
+      <section class="card" aria-labelledby="plan-title">
+        <div class="card-head"><h2 id="plan-title">全局校核</h2><span id="plan-badge" class="tag"></span></div>
+        <div id="plan" class="panel-body"></div>
+      </section>
+      <section class="card" aria-labelledby="run-title">
+        <div class="card-head"><h2 id="run-title">手动排练</h2>
+          <div class="tools"><button id="undo" type="button">撤销一步</button><button id="reset" type="button">重开</button></div>
+        </div>
+        <div id="run" class="panel-body"></div>
+      </section>
+    </div>
+  </main>
+  <dialog id="shop-desk" class="shop-desk" aria-label="工坊备料"></dialog>
+</body>
+</html>
