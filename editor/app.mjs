@@ -1,10 +1,13 @@
 import { example } from '../design/examples.mjs';
-import { limits, requireDesign } from '../design/model.mjs';
+import { limits, requireDesign, validateDesign } from '../design/model.mjs';
 import { analyze } from '../search/plan.mjs';
 import { begin, report, takeStep, undo } from '../run/rehearsal.mjs';
+import { createHandover, inspectHandover, restoreHandover } from '../run/handover.mjs';
+import { readHandover, writeHandover } from '../packet/handover.mjs';
 import { instructionPacket, readDesign, writeDesign } from '../packet/files.mjs';
 import { canvasPoint, drawCanvas } from './canvas.mjs';
 import { drawFields, optionList } from './forms.mjs';
+import { drawHandover } from './handover.mjs';
 import { showShop } from './shop.mjs';
 import { drawPlan, drawRun } from './review.mjs';
 
@@ -21,6 +24,9 @@ let selection = null;
 let run = begin();
 let plan = analyze(design);
 let drag = null;
+const handoverForm = { shift: '', note: '' };
+// 最近一次打开交班记录的第一处冲突；null 表示没有待展示的冲突。
+let handoverIssue = null;
 
 function loadDesign() {
   try {
@@ -68,6 +74,18 @@ function renderFields() {
   drawFields($('fields'), design, selection, commit);
 }
 
+function renderHandover() {
+  drawHandover($('handover'), {
+    design,
+    run,
+    form: handoverForm,
+    issue: handoverIssue,
+    onExport: exportHandoverRecord,
+    onOpen: () => $('handover-import').click(),
+    onUseEmbedded: useEmbeddedHandover,
+  });
+}
+
 function renderRun() {
   drawCanvas(canvas, design, selection, run.installed);
   const current = report(design, run);
@@ -79,8 +97,10 @@ function renderRun() {
     const changed = [...$('run').querySelectorAll('[data-move]')].find(btn => btn.dataset.move === action.joint);
     if (changed && !changed.disabled) changed.focus();
   });
-  $('undo').disabled = !run.history.length;
+  const boundary = run.baseLength ?? 0;
+  $('undo').disabled = run.history.length <= boundary;
   $('reset').disabled = !run.history.length;
+  renderHandover();
 }
 
 function render() {
@@ -129,14 +149,112 @@ $('rename').onsubmit = event => {
   commit(() => ({ ...design, name: $('rename').elements.name.value.trim() }), selection);
 };
 $('undo').onclick = () => {
+  const previousLength = run.history.length;
   run = undo(run);
-  tell('已撤销一步。');
+  if (run.history.length === previousLength) {
+    tell('已到交班点：上一班的动作不在本班撤销范围内。', true);
+  } else {
+    tell('已撤销本班一步，撤到交班点即停。');
+  }
   renderRun();
 };
 $('reset').onclick = () => {
   run = begin();
   tell('已从散件重开排练。');
   renderRun();
+};
+
+function exportHandoverRecord() {
+  try {
+    const record = createHandover({
+      design,
+      run,
+      shift: handoverForm.shift,
+      note: handoverForm.note,
+      id: 'ho-' + crypto.randomUUID(),
+      at: new Date().toISOString(),
+    });
+    download(writeHandover(record), 'joineryplan-handover.json', 'application/json');
+    handoverIssue = null;
+    renderHandover();
+    tell('交班记录已下载：含 ' + record.actionCount + ' 个真实动作，下一班打开后恢复到已接合 ' +
+      record.checkpoint.length + ' / ' + design.joints.length + ' 的实际在装状态。');
+  } catch (error) {
+    tell(error.message, true);
+  }
+}
+
+// 对照当前图纸恢复交班记录。冲突时只记录第一处不符并刷新提示，
+// 绝不替换 design/run——眼前的排练必须留住。
+function applyHandoverRecord(record) {
+  const inspection = inspectHandover(design, record);
+  if (!inspection.ok) {
+    const conflict = inspection.conflict;
+    const embeddedProblems = record.design ? validateDesign(record.design) : ['记录未携带图纸'];
+    handoverIssue = {
+      ...conflict,
+      record,
+      embeddedDesign: embeddedProblems.length ? null : record.design,
+      canUseEmbedded: embeddedProblems.length === 0,
+    };
+    tell(conflict.message + ' 当前图纸与眼前排练均已保留。', true);
+    renderHandover();
+    return false;
+  }
+  const restored = restoreHandover(design, record);
+  run = restored.run;
+  handoverIssue = null;
+  tell('交班记录已恢复：回放 ' + run.history.length + ' 个真实动作，当前已接合 ' +
+    run.installed.size + ' / ' + design.joints.length + '；撤销仅限本班新增步骤，到交班点即停。');
+  render();
+  return true;
+}
+
+async function importHandoverFile(file) {
+  if (!file) return;
+  try {
+    const raw = await file.text();
+    const record = readHandover(raw);
+    applyHandoverRecord(record);
+  } catch (error) {
+    handoverIssue = {
+      index: -1, step: 0, code: 'unreadable-record', message: error.message,
+      record: null, embeddedDesign: null, canUseEmbedded: false,
+    };
+    tell(error.message + ' 眼前的排练保持不变。', true);
+    renderHandover();
+  }
+}
+
+// 冲突时的补救路径：记录自带一张通过校验的图纸，先按打开图纸的同一提交路径
+// 载入它（会持久化并重开排练），再在该图纸上回放同一份动作链。
+function useEmbeddedHandover() {
+  const record = handoverIssue?.record;
+  const embedded = handoverIssue?.embeddedDesign;
+  if (!record || !embedded) return;
+  commit(() => materialIdentity(embedded, design.shopId), null);
+  applyHandoverRecord(record);
+}
+
+$('handover-import').onchange = event => {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (file) importHandoverFile(file);
+};
+
+// 自动化检查/控制台可调用的交班钩子，行为与按钮完全一致。
+window.JoineryHandover = {
+  createRecord: () => createHandover({
+    design, run, shift: handoverForm.shift, note: handoverForm.note,
+    id: 'ho-' + crypto.randomUUID(), at: new Date().toISOString(),
+  }),
+  importText: async raw => applyHandoverRecord(readHandover(raw)),
+  state: () => ({
+    installed: [...run.installed],
+    historyLength: run.history.length,
+    baseLength: run.baseLength ?? 0,
+    handover: run.handover ?? null,
+  }),
 };
 
 $('open').onclick = () => $('import').click();

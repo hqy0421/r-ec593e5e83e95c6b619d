@@ -59,9 +59,25 @@ export function drawRun(root, design, run, report, onStep) {
     root.append(row);
   }
   if (run.history.length) {
+    const boundary = run.baseLength ?? 0;
     const history = node('details');
-    history.append(node('summary', '操作记录（' + run.history.length + ' 步）'),
-      list('ol', run.history.map(({ action }) => actionLabel(design, action))));
+    history.append(node('summary', '操作记录（' + run.history.length + ' 步' +
+      (boundary ? '，交班点前 ' + boundary + ' 步已锁定' : '') + '）'));
+    const log = node('ol', null, { class: 'action-log' });
+    const separator = atEnd => node('li', atEnd
+      ? '—— 交班点：以上为上一班真实动作（仍可查）；本班新操作接在此后，撤销到此为止 ——'
+      : '—— 交班点：以上为上一班真实动作（仍可查），以下为本班操作 ——', {
+      class: 'handover-separator' + (atEnd ? ' handover-separator-end' : ''),
+    });
+    run.history.forEach((entry, i) => {
+      if (boundary > 0 && i === boundary) log.append(separator(false));
+      const attrs = { 'data-log-index': String(i + 1) };
+      if (boundary > 0) attrs.class = i < boundary ? 'log-prior' : 'log-own';
+      log.append(node('li', actionLabel(design, entry.action), attrs));
+    });
+    // 交班点上尚无本班动作时，分隔标记落在记录末尾，标明撤销下限。
+    if (boundary > 0 && boundary === run.history.length) log.append(separator(true));
+    history.append(log);
     root.append(history);
   }
 }

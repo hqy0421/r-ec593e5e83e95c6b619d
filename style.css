@@ -246,3 +246,32 @@ summary { cursor: pointer; }
   outline: 2px solid #9d6032;
   outline-offset: 2px;
 }
+
+/* 交班记录 */
+.handover-wrap { border-bottom: 1px solid var(--line); background: #f6f3e7; }
+.handover-box { padding: 12px 16px 14px; display: grid; gap: 9px; }
+.handover-hint { margin: 0; font-size: 12.5px; }
+.handover-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.handover-row label { display: grid; gap: 3px; font-size: 12px; min-width: 150px; flex: 1 1 170px; }
+.handover-row input { width: 100%; margin-top: 0; }
+.handover-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.handover-status { margin: 0; font-size: 12.5px; color: var(--accent); }
+.handover-meta { margin: 0; font-size: 12px; }
+.handover-conflict {
+  border: 1px solid #d9a08c; background: #faeae2; color: var(--warn);
+  border-radius: 8px; padding: 9px 12px; display: grid; gap: 4px;
+}
+.handover-conflict strong { font-size: 13px; }
+.handover-conflict p { margin: 0; font-size: 12.5px; }
+.handover-conflict button { align-self: start; }
+.action-log .handover-separator {
+  list-style: none; margin-left: -24px; padding: 4px 0;
+  text-align: center; font-size: 12px; color: #8a6d2f;
+  border-top: 1px dashed #c9b98a; border-bottom: 1px dashed #c9b98a;
+  margin-block: 6px;
+}
+.action-log .log-prior { color: var(--muted); }
+.action-log .log-own { color: var(--dark); font-weight: 600; }
+@media (max-width: 560px) {
+  .handover-box { padding-inline: 12px; }
+}
